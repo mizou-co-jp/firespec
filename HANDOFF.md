@@ -3,10 +3,10 @@
 仕様は mizou-co-jp/tasks#466。リポジトリは mizou-co-jp/firespec（非公開）、作業枝は `dev`。
 **公開（pub.dev / npm / Homebrew）とタグ打ちはしていない。利用者の判断待ち。**
 
-## いまの状態（2026-12-17 初版）
+## いまの状態（2026-12-17 初版＋gen rules）
 
-- コマンド：`check` / `gen dart` / `gen ts` / `pull`、近道 `-dart` / `-ts`
-- テスト 14 本（`dart test`）。TS をコンパイルして動かすテストは
+- コマンド：`check` / `gen dart` / `gen ts` / `gen rules` / `pull`、近道 `-dart` / `-ts`
+- テスト 17 本（`dart test`）。TS をコンパイルして動かすテストは
   `FIRESPEC_TSC=<typescript の bin/tsc>` を渡したときだけ走る（渡さないと型の出力だけ見て飛ばす）
 - `dart analyze` 0 件、`dart compile exe bin/firespec.dart` で 10MB の実行ファイル
 - 手元の Dart は `fvm` の `~/fvm/versions/3.47.1/bin/cache/dart-sdk/bin`（PATH に無い）
@@ -14,6 +14,12 @@
   7.0.2 でもサンプルの型検査が通るのを確認済み
 
 ### 実物で未確認
+
+- **gen rules はエミュレータ（cloud-firestore-emulator v1.23.0）だけで確かめた。**本番の Firestore へ
+  `firebase deploy` したことはない（ログインも実プロジェクトへの接続もしていない）。
+  1000 式の数え方と「too complex」の境目はエミュレータの実測で、本番と同じかは未確認
+- `minLength` / `maxLength` は規則の `size()` で測る。試したのは ASCII だけで、日本語や絵文字で
+  JSON Schema の数え方（コードポイント）と一致するかは未確認
 
 - **pull は実データでは試せていない。**gcloud の ADC（手元に保存された認証）でトークンは取れ、
   REST の呼び出しまでは届いた（自社の `in-house-78eea` と `sogablog-popular` はどちらも
@@ -24,6 +30,35 @@
   読む作りで、テストでは偽物のクラスで確かめた
 - YAML が Swagger UI などで読めるかは外部の検証器で確かめていない（ダウンロードが要るため）。
   `check` は自前の構造検査
+
+## gen rules（2026-12-17 追加）
+
+- 入口 `lib/src/gen_rules.dart`。型の模型に `Limits`（minLength など）と
+  `ObjectModel.accessRules`（`x-firestore-rules`）を足した（`lib/src/spec.dart`）
+- 既定は全コレクション `allow read, write: if false;`。`x-firestore-rules`（read / write / create / update / delete）があれば
+  条件をそのまま allow 文に差し込み、create / update には `isValid<型>(request.resource.data)` を `&&` で付ける。
+  文書 ID のワイルドカードは `{docId}`（パスと重なれば `docId2`）
+- 更新：既定 `--update full`（毎回全体）。`--update changed` で `isValid<型>_update(data, before)`
+  （キー集合は毎回、項目は `diff().affectedKeys()` で変わった最上位だけ）
+- 手書きの `firestore.rules` は `--force` なしでは上書きしない（先頭行が firespec の印かで判定）
+- **エミュレータの検査は `tool/test_rules.sh`**（Dart のテストとは別）。Node 22 と Java 21 以上が要る。
+  手元の既定 `java` は 17 なので、スクリプトが `/opt/homebrew/opt/openjdk`（26）を自分で選ぶ。
+  npm の物は `test/rules/node_modules`、エミュレータの jar は `test/rules/.emulators`、firebase-tools の設定は
+  `test/rules/.config` に入る（どれも .gitignore 済み）。プロジェクト ID は `demo-firespec`、ログインなし
+- 1 方式あたり 47 本（受理 12・拒否 34・更新方式の差 1）× 2 方式、すべて通過。
+  拒否は型違い 13・必須欠け 3・余分な項目 2・enum 外 2・null 不可に null 2・制限 6・アクセス条件 4・更新 2
+- **検査が落ちることも確認済み**：生成器を 1 か所ずつ壊して流し、どれも落ちた
+  （int→number で 1 本、enum を外して 1 本、null を常に許して 2 本、必須を任意扱いで 4 本、
+  maxLength を外して 1 本、入れ子の関数呼び出しを外して 5 本、hasOnly を無効にして多数、
+  連結の括弧分けを外すとコンパイル不可で全体が失敗）。
+  ただし `hasAll` だけを外しても落ちない——無い項目を読むと規則はエラー＝拒否になるので、`hasAll` は二重の守り
+- **エミュレータで実測して分かったこと**
+  - `&&` を 1 本で約 100 項つなぐと「Expression is too complex to evaluate safely」でコンパイルできない
+    → 各項目を括弧で 1 項にし、40 項ずつ括弧でまとめる
+  - 1 回の評価の上限 1000 式には、長さ制限付きの任意の文字列 37 個前後・必須の文字列 45 個前後・
+    4 項目の入れ子 13 個前後で当たる。見積り（項の数 × 1.25）はこの 3 形でいずれも実際より高めに出るよう較正した
+  - 入れ子の深さは 10 で打ち切り（呼び出しの深さ上限 20 の内側）。自分を含む型は戻る所で map の検査だけ
+- 関数 1 個の長さの上限は公式の文書に書かれていない。実際に当たったのは上の 2 つ（項の連結と 1000 式）
 
 ## 決めたこと
 
@@ -78,7 +113,7 @@
   自動でたどる（`listCollectionIds` を文書ごとに呼ぶ）と呼び出し回数が文書数に比例するので見送った
 - 生成ファイル名は「コレクション ID の小文字」（`users.dart`）。同じ ID が 2 つあるとパス全体から付ける
 
-## 次の単位：gen rules への申し送り
+## （済）gen rules への申し送り
 
 - 入口は `lib/src/cli.dart` の `_gen`。今は `dart` / `ts` 以外を「`gen rules` は未実装」で弾いている
 - 型の模型は `lib/src/spec.dart` の `buildModel` → `SpecModel`（collections / objects / enums）。
@@ -89,8 +124,8 @@
 - コレクションのパスの `{userId}` はそのまま `match /users/{userId}/posts/{postId}` に使える
   （文書 ID の名前は今は決めていないので、生成側で `{docId}` などを足す）
 - **`toFirestore()` が `id` を書かない前提で `keys().hasOnly([...])` を作れる**
-- 利用者の方針：Firestore エミュレータで検査を厚くしてから出す（#466 の「順番」の 2）
-- 試し場（ブラウザ内変換）は 3 番目。Dart で書いた変換を JS にするなら `dart compile js` が使える見込み
+- 利用者の方針：Firestore エミュレータで検査を厚くしてから出す（#466 の「順番」の 2）→ 済
+- **次の単位**：試し場（ブラウザ内変換）は 3 番目。Dart で書いた変換を JS にするなら `dart compile js` が使える見込み
 
 ## 構成
 
@@ -98,7 +133,10 @@
 - `lib/src/check.dart` … 検査
 - `lib/src/spec.dart` … YAML の読み込みと型の模型
 - `lib/src/gen_dart.dart` / `gen_ts.dart` … 生成（ランタイムの補助も中に文字列で持つ）
+- `lib/src/gen_rules.dart` … セキュリティルールの生成と、上限の見積り（check もこれを呼ぶ）
+- `tool/test_rules.sh` ＋ `test/rules/`（`spec.yaml`・`rules.test.mjs`）… エミュレータの検査
 - `lib/src/pull.dart` … REST、型の推定、YAML の書き出し
-- `example/firestore.yaml` … ユーザー・チーム・投稿の例。`example/dart/lib` と `example/ts/src` は
+- `example/firestore.yaml` … ユーザー・チーム・投稿の例（Post に `x-firestore-rules` と文字数の制限）。
+  `example/firestore.rules` も生成物。`example/dart/lib` と `example/ts/src` は
   `firespec` で生成した物（作り直すときは同じコマンドで上書き）
 - `test/pull_test.dart` の 2 本目が pull → gen dart の往復テスト（取得した文書を読み直して書き戻し、元の REST の値と一致するか）

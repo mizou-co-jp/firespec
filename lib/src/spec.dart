@@ -112,10 +112,48 @@ sealed class FType {
   final bool nullable;
 }
 
+/// Value limits from the schema (`minLength` and friends). Only the gen
+/// rules generator uses them.
+class Limits {
+  const Limits({
+    this.minLength,
+    this.maxLength,
+    this.minimum,
+    this.maximum,
+    this.exclusiveMinimum,
+    this.exclusiveMaximum,
+  });
+
+  /// Reads the limits a schema declares (non-numeric values are ignored;
+  /// `check` reports them).
+  factory Limits.of(Map<String, Object?> s) {
+    int? i(String k) => s[k] is int ? s[k] as int : null;
+    num? n(String k) => s[k] is num ? s[k] as num : null;
+    return Limits(
+      minLength: i('minLength'),
+      maxLength: i('maxLength'),
+      minimum: n('minimum'),
+      maximum: n('maximum'),
+      exclusiveMinimum: n('exclusiveMinimum'),
+      exclusiveMaximum: n('exclusiveMaximum'),
+    );
+  }
+
+  final int? minLength;
+  final int? maxLength;
+  final num? minimum;
+  final num? maximum;
+  final num? exclusiveMinimum;
+  final num? exclusiveMaximum;
+
+  static const none = Limits();
+}
+
 /// `string` / `integer` / `number` / `boolean`.
 class PrimitiveType extends FType {
-  const PrimitiveType(this.kind, {super.nullable});
+  const PrimitiveType(this.kind, {super.nullable, this.limits = Limits.none});
   final String kind;
+  final Limits limits;
 }
 
 /// A string enum. [name] is the generated type name.
@@ -173,6 +211,11 @@ class ObjectModel {
 
   /// `x-firestore-collection`, for documents.
   final String? collection;
+
+  /// `x-firestore-rules` on a collection: the access conditions gen rules
+  /// writes into the `allow` statements (read / write / create / update /
+  /// delete -> condition).
+  Map<String, String> accessRules = const {};
   final String? description;
   final List<Property> properties = [];
 
@@ -312,9 +355,17 @@ SpecModel buildModel(Map<String, Object?> doc) {
           model.enumOwners[en.name] = owner;
           return en;
         }
-        return PrimitiveType('string', nullable: nullable);
+        return PrimitiveType(
+          'string',
+          nullable: nullable,
+          limits: Limits.of(s),
+        );
       case 'integer' || 'number' || 'boolean':
-        return PrimitiveType(types.single, nullable: nullable);
+        return PrimitiveType(
+          types.single,
+          nullable: nullable,
+          limits: Limits.of(s),
+        );
       case 'array':
         final items = s['items'] as Map<String, Object?>? ?? const {};
         return ArrayType(
@@ -362,6 +413,13 @@ SpecModel buildModel(Map<String, Object?> doc) {
         collection: collection,
         description: s['description'] as String?,
       )..ownerCollection = collection;
+      final access = s['x-firestore-rules'];
+      if (access is Map) {
+        m.accessRules = {
+          for (final e in access.entries)
+            if (e.value is String) '${e.key}': e.value as String,
+        };
+      }
       named[name] = m;
       model.objects.add(m);
       final outer = current;
@@ -402,7 +460,11 @@ SpecModel buildModel(Map<String, Object?> doc) {
 }
 
 FType _withNullable(FType t, bool nullable) => switch (t) {
-  PrimitiveType p => PrimitiveType(p.kind, nullable: nullable),
+  PrimitiveType p => PrimitiveType(
+    p.kind,
+    nullable: nullable,
+    limits: p.limits,
+  ),
   EnumType e => EnumType(e.name, e.values, nullable: nullable),
   FirestoreType f => FirestoreType(
     f.kind,

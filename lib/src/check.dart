@@ -1,6 +1,7 @@
 // `firespec check`: validates the OpenAPI 3.1 document and the
 // `x-firestore-*` extensions.
 
+import 'gen_rules.dart';
 import 'spec.dart';
 
 enum Severity { error, warning }
@@ -32,6 +33,7 @@ const _knownExtensions = {
   'x-firestore-collection',
   'x-firestore-type',
   'x-firestore-reference',
+  'x-firestore-rules',
 };
 
 /// Keywords that make a schema's type known even without `type`.
@@ -259,6 +261,60 @@ List<Issue> checkDocument(Map<String, Object?> doc) {
       }
     }
 
+    final access = s['x-firestore-rules'];
+    if (access != null) {
+      final rp = '$path/x-firestore-rules';
+      if (!topLevel || !s.containsKey('x-firestore-collection')) {
+        error(rp, 'only allowed on a collection document schema');
+      }
+      if (access is! Map || access.isEmpty) {
+        error(
+          rp,
+          'must be a mapping such as '
+          '{read: "request.auth != null", write: "..."}',
+        );
+      } else {
+        for (final e in access.entries) {
+          if (!accessRuleKeys.contains(e.key)) {
+            error(
+              '$rp/${e.key}',
+              'unknown key (expected ${accessRuleKeys.join(', ')})',
+            );
+          } else if (e.value is! String || (e.value as String).trim().isEmpty) {
+            error(
+              '$rp/${e.key}',
+              'must be a rules condition as a string, such as '
+                  '"request.auth != null"',
+            );
+          }
+        }
+      }
+    }
+
+    for (final key in const ['minLength', 'maxLength']) {
+      final v = s[key];
+      if (v == null) continue;
+      if (v is! int || v < 0) {
+        error('$path/$key', 'must be a non-negative integer');
+      } else if (!nonNull.contains('string') || s.containsKey('enum')) {
+        warn('$path/$key', 'only checked on strings without enum; ignored');
+      }
+    }
+    for (final key in const [
+      'minimum',
+      'maximum',
+      'exclusiveMinimum',
+      'exclusiveMaximum',
+    ]) {
+      final v = s[key];
+      if (v == null) continue;
+      if (v is! num) {
+        error('$path/$key', 'must be a number');
+      } else if (!nonNull.contains('integer') && !nonNull.contains('number')) {
+        warn('$path/$key', 'only checked on integer and number; ignored');
+      }
+    }
+
     final target = s['x-firestore-reference'];
     if (target != null) {
       if (xt != 'reference') {
@@ -377,7 +433,11 @@ List<Issue> checkDocument(Map<String, Object?> doc) {
   // Type names: only meaningful once the document is otherwise valid.
   if (!issues.any((i) => i.severity == Severity.error)) {
     try {
-      for (final r in buildModel(doc).renames) {
+      final model = buildModel(doc);
+      for (final n in generateRules(model).notes) {
+        warn('#/components/schemas/${n.schema}', 'rules: ${n.message}');
+      }
+      for (final r in model.renames) {
         warn(
           '#/components/schemas/${r.schema}',
           'type name "${r.wanted}" is already used; generated as '

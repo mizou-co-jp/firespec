@@ -50,4 +50,31 @@ components:
       contains('"missing" is required but not defined'),
     ]);
   });
+
+  test('embedding a collection schema with \$ref is an error', () {
+    final doc = parseDocument('''
+openapi: 3.1.0
+info: {title: Embed, version: "1"}
+components:
+  schemas:
+    User:
+      type: object
+      x-firestore-collection: users
+      properties:
+        owner: {\$ref: "#/components/schemas/Team"}
+        teams: {type: array, items: {\$ref: "#/components/schemas/Team"}}
+    Team:
+      type: object
+      x-firestore-collection: teams
+      properties:
+        title: {type: string}
+''');
+    final errors = checkDocument(
+      doc,
+    ).where((i) => i.severity == Severity.error).map((i) => '$i').toList();
+    expect(errors, [
+      allOf(contains('owner/\$ref'), contains('x-firestore-type: reference')),
+      allOf(contains('items/\$ref'), contains('x-firestore-type: reference')),
+    ]);
+  });
 }

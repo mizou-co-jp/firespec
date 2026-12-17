@@ -157,6 +157,20 @@ List<Issue> checkDocument(Map<String, Object?> doc) {
         );
       } else if (!schemas.containsKey(ref.substring(schemaRefPrefix.length))) {
         error('$path/\$ref', 'points to a schema that does not exist: $ref');
+      } else {
+        final target = schemas[ref.substring(schemaRefPrefix.length)];
+        final collection = target is Map
+            ? target['x-firestore-collection']
+            : null;
+        if (collection != null) {
+          error(
+            '$path/\$ref',
+            '$ref is the document schema of collection "$collection" and '
+                'cannot be embedded. To point to a document, use '
+                '`type: string, x-firestore-type: reference, '
+                'x-firestore-reference: $collection`',
+          );
+        }
       }
     }
 

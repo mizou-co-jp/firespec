@@ -36,9 +36,12 @@ typedef RulesNote = ({String schema, String message});
 
 /// The generated ruleset and what was noticed while generating it.
 class RulesOutput {
-  RulesOutput(this.text, this.notes);
+  RulesOutput(this.text, this.notes, this.expressions);
   final String text;
   final List<RulesNote> notes;
+
+  /// Estimated expressions per write, by collection path.
+  final Map<String, int> expressions;
 }
 
 /// Generates `firestore.rules` for [model].
@@ -90,8 +93,10 @@ class _RulesGenerator {
       ..writeln('  }')
       ..writeln('}');
     final text = b.toString();
+    final expressions = <String, int>{};
     for (final c in model.collections) {
       final cost = _cost[c]! + 6; // the allow statement around the call
+      expressions[c.collection!] = cost;
       if (cost > expressionLimit) {
         _note(
           c,
@@ -110,7 +115,7 @@ class _RulesGenerator {
             '$rulesetSizeLimit',
       ));
     }
-    return RulesOutput(text, notes);
+    return RulesOutput(text, notes, expressions);
   }
 
   void _note(ObjectModel m, String message) =>
@@ -210,7 +215,7 @@ class _RulesGenerator {
     return '    // ${m.name}: on update, only the fields that change\n'
         '    function ${validatorName(m)}_update(data, before) {\n'
         '      let changed = data.diff(before).affectedKeys();\n'
-        '      return ${parts.join('\n          && ')};\n'
+        '      return ${_chain(parts)};\n'
         '    }\n';
   }
 
@@ -219,7 +224,7 @@ class _RulesGenerator {
       ..._keyChecks(m),
       for (final p in m.properties) ?_property(p, m),
     ];
-    return parts.join('\n          && ');
+    return _chain(parts);
   }
 
   List<String> _keyChecks(ObjectModel m) {
@@ -240,7 +245,10 @@ class _RulesGenerator {
     if (check == null) return null;
     if (p.type.nullable) check = '$v == null || $check';
     if (!p.required) check = "!(${_q(p.key)} in data) || $check";
-    return p.type.nullable || !p.required ? '($check)' : check;
+    // Parenthesised so each property is one term of the function's chain.
+    return check.contains(' && ') || check.contains(' || ')
+        ? '($check)'
+        : check;
   }
 
   /// Checks [v] against [t], ignoring null (the caller handles it). Null
@@ -344,9 +352,27 @@ String _access(String map, String key) =>
 String _q(String s) =>
     "'${s.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll('\n', r'\n')}'";
 
-/// A rough count of the expressions Firestore evaluates for [body] when
-/// every branch runs: operators, member accesses and calls. It errs on the
-/// high side because `||` and `&&` short-circuit in practice.
-int _countExpressions(String body) => RegExp(
-  r"&&|\|\||==|!=|>=|<=|[<>!]|\bis\b|\bin\b|\.[A-Za-z_]\w*|\[\s*'",
-).allMatches(body.replaceAll(RegExp(r"'(?:[^'\\]|\\.)*'"), "''")).length;
+/// Joins [parts] with `&&`. Firestore refuses to compile a chain of about
+/// 100 terms ("Expression is too complex to evaluate safely"; measured in
+/// the emulator), so long chains are grouped in parentheses.
+String _chain(List<String> parts, [String indent = '          ']) {
+  const group = 40;
+  if (parts.length <= group) return parts.join('\n$indent&& ');
+  return _chain([
+    for (var i = 0; i < parts.length; i += group)
+      '(${parts.sublist(i, i + group > parts.length ? parts.length : i + group).join('\n$indent&& ')})',
+  ], indent);
+}
+
+/// Estimated expressions Firestore evaluates for [body] when every branch
+/// runs. Counts the terms (names, literals, operators, calls) and scales
+/// them by [_expressionFactor], calibrated in the emulator so the estimate
+/// stays above what Firestore really counts.
+int _countExpressions(String body) {
+  final terms = RegExp(
+    r"&&|\|\||==|!=|>=|<=|[<>!]|[A-Za-z_]\w*|\d+(?:\.\d+)?|''",
+  ).allMatches(body.replaceAll(RegExp(r"'(?:[^'\\]|\\.)*'"), "''")).length;
+  return (terms * _expressionFactor).ceil();
+}
+
+const _expressionFactor = 1.25;

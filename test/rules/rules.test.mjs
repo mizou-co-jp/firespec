@@ -116,6 +116,8 @@ describe('accepted', () => {
         child: { label: 'a', child: { anything: 1 } },
       }),
     ));
+  test('a 100-field schema compiles (the && chain is grouped)', () =>
+    assertSucceeds(setDoc(doc(db, 'wide/w1'), { f0: 'a', f50: 'b', f99: 'c' })));
   test('nesting beyond 10 levels is only checked as a map', () => {
     // deep.n = L1 ... L10; L10.n is past the limit, so its contents pass.
     let n = { v: 10, n: { notChecked: 'x' } };
@@ -162,6 +164,8 @@ describe('rejected', () => {
   // Field not in the spec.
   test('extra: unknown top-level field', () =>
     assertFails(item(withValue('id', 'i1'))));
+  test('type: wrong type in the last group of a long chain', () =>
+    assertFails(setDoc(doc(db, 'wide/w1'), { f99: 1 })));
   test('extra: unknown field in a nested map', () =>
     assertFails(item(withValue('meta', { level: 1, other: 2 }))));
   // Enum.

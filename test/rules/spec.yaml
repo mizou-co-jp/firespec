@@ -84,6 +84,13 @@ components:
     L9: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L10"}}}
     L10: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L11"}}}
     L11: {type: object, required: [v], properties: {v: {type: integer}}}
+    # 100 optional fields: one flat && chain of this length does not compile
+    # ("Expression is too complex"), so the generator groups it.
+    Wide:
+      type: object
+      x-firestore-collection: wide
+      x-firestore-rules: {read: "true", write: "true"}
+      properties: {f0: {type: string}, f1: {type: string}, f2: {type: string}, f3: {type: string}, f4: {type: string}, f5: {type: string}, f6: {type: string}, f7: {type: string}, f8: {type: string}, f9: {type: string}, f10: {type: string}, f11: {type: string}, f12: {type: string}, f13: {type: string}, f14: {type: string}, f15: {type: string}, f16: {type: string}, f17: {type: string}, f18: {type: string}, f19: {type: string}, f20: {type: string}, f21: {type: string}, f22: {type: string}, f23: {type: string}, f24: {type: string}, f25: {type: string}, f26: {type: string}, f27: {type: string}, f28: {type: string}, f29: {type: string}, f30: {type: string}, f31: {type: string}, f32: {type: string}, f33: {type: string}, f34: {type: string}, f35: {type: string}, f36: {type: string}, f37: {type: string}, f38: {type: string}, f39: {type: string}, f40: {type: string}, f41: {type: string}, f42: {type: string}, f43: {type: string}, f44: {type: string}, f45: {type: string}, f46: {type: string}, f47: {type: string}, f48: {type: string}, f49: {type: string}, f50: {type: string}, f51: {type: string}, f52: {type: string}, f53: {type: string}, f54: {type: string}, f55: {type: string}, f56: {type: string}, f57: {type: string}, f58: {type: string}, f59: {type: string}, f60: {type: string}, f61: {type: string}, f62: {type: string}, f63: {type: string}, f64: {type: string}, f65: {type: string}, f66: {type: string}, f67: {type: string}, f68: {type: string}, f69: {type: string}, f70: {type: string}, f71: {type: string}, f72: {type: string}, f73: {type: string}, f74: {type: string}, f75: {type: string}, f76: {type: string}, f77: {type: string}, f78: {type: string}, f79: {type: string}, f80: {type: string}, f81: {type: string}, f82: {type: string}, f83: {type: string}, f84: {type: string}, f85: {type: string}, f86: {type: string}, f87: {type: string}, f88: {type: string}, f89: {type: string}, f90: {type: string}, f91: {type: string}, f92: {type: string}, f93: {type: string}, f94: {type: string}, f95: {type: string}, f96: {type: string}, f97: {type: string}, f98: {type: string}, f99: {type: string}}
     GeoPoint:
       type: object
       x-firestore-type: geopoint

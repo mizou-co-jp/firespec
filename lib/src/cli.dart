@@ -136,7 +136,13 @@ int _check(List<String> args, CliIO io) {
     io.err.writeln('$path: check failed.');
     return 1;
   }
-  final model = buildModel(doc);
+  final SpecModel model;
+  try {
+    model = buildModel(doc);
+  } on FormatException catch (e) {
+    io.err.writeln('$path: ${e.message}');
+    return 1;
+  }
   io.out.writeln(
     '$path: OK (${model.collections.length} collections, '
     '${model.objects.length} classes, ${model.enums.length} enums).',
@@ -184,7 +190,13 @@ int _gen(List<String> args, CliIO io) {
     io.err.writeln('$path: fix the errors above (see `firespec check`).');
     return 1;
   }
-  final model = buildModel(doc);
+  final SpecModel model;
+  try {
+    model = buildModel(doc);
+  } on FormatException catch (e) {
+    io.err.writeln('$path: ${e.message}');
+    return 1;
+  }
   final source = path.split(Platform.pathSeparator).last;
   final files = switch (lang) {
     'dart' => generateDart(model, source: source),

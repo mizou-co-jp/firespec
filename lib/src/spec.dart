@@ -74,6 +74,33 @@ Map<String, Object?>? nullableWrapperTarget(Map<String, Object?> schema) {
   return null;
 }
 
+/// Whether a schema under `components.schemas` becomes a generated class
+/// (a collection document, or an object with properties).
+bool isClassSchema(Map<String, Object?> s) =>
+    s['x-firestore-collection'] != null ||
+    (typeNames(s).contains('object') &&
+        s['x-firestore-type'] == null &&
+        (s['properties'] as Map?)?.isNotEmpty == true);
+
+/// Every local schema name referenced anywhere inside [node].
+Set<String> referencedSchemas(Object? node) {
+  final found = <String>{};
+  void walk(Object? n) {
+    if (n is Map) {
+      final ref = n[r'$ref'];
+      if (ref is String && ref.startsWith(schemaRefPrefix)) {
+        found.add(ref.substring(schemaRefPrefix.length));
+      }
+      n.values.forEach(walk);
+    } else if (n is List) {
+      n.forEach(walk);
+    }
+  }
+
+  walk(node);
+  return found;
+}
+
 // ---------------------------------------------------------------------------
 // Type model
 
@@ -192,6 +219,7 @@ SpecModel buildModel(Map<String, Object?> doc) {
   ];
 
   late final Object Function(String name) declare;
+  final resolving = <String>{};
 
   FType resolve(
     Map<String, Object?> s,
@@ -282,11 +310,7 @@ SpecModel buildModel(Map<String, Object?> doc) {
       throw FormatException('Unknown schema $name');
     }
     final collection = s['x-firestore-collection'] as String?;
-    final isObject =
-        typeNames(s).contains('object') &&
-        s['x-firestore-type'] == null &&
-        (s['properties'] as Map?)?.isNotEmpty == true;
-    if (collection != null || isObject) {
+    if (isClassSchema(s)) {
       final m = ObjectModel(
         pascalCase(name),
         schemaName: name,
@@ -303,8 +327,14 @@ SpecModel buildModel(Map<String, Object?> doc) {
       );
       return m;
     }
-    // Enums, aliases, maps, Firestore types: resolve in place.
+    // Enums, aliases, maps, Firestore types: resolve in place. Only class
+    // schemas are registered before their contents are resolved, so a
+    // chain of these that leads back to itself would never end.
+    if (!resolving.add(name)) {
+      throw FormatException('Circular \$ref through schema "$name"');
+    }
     final t = resolve(s, pascalCase(name), null);
+    resolving.remove(name);
     named[name] = t;
     return t;
   };

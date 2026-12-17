@@ -372,6 +372,7 @@ List<Issue> checkDocument(Map<String, Object?> doc) {
   for (final e in schemas.entries) {
     checkSchema(e.value, '#/components/schemas/${e.key}', topLevel: true);
   }
+  _checkCycles(schemas, error);
   return issues;
 }
 
@@ -399,3 +400,45 @@ String? _collectionPathProblem(String path) {
 String _normalizeCollection(String path) => [
   for (final (i, seg) in path.split('/').indexed) i.isOdd ? '{}' : seg,
 ].join('/');
+
+/// Finds `$ref` chains that never reach a class schema (`A: {$ref: B}`,
+/// `B: {$ref: A}`, or an array whose items are itself). A class schema
+/// breaks a chain, so `Reply.children: [Reply]` is fine.
+void _checkCycles(
+  Map<String, Object?> schemas,
+  void Function(String path, String msg) error,
+) {
+  final edges = <String, Set<String>>{
+    for (final e in schemas.entries)
+      if (e.value is Map && !isClassSchema((e.value as Map).cast()))
+        e.key: referencedSchemas(e.value).where((t) {
+          final target = schemas[t];
+          return target is Map && !isClassSchema(target.cast());
+        }).toSet(),
+  };
+  final reported = <String>{};
+  for (final start in edges.keys) {
+    if (reported.contains(start)) continue;
+    // Depth-first search for a path from start back to start.
+    List<String>? path;
+    final seen = <String>{};
+    bool visit(String node, List<String> trail) {
+      for (final next in edges[node] ?? const <String>{}) {
+        if (next == start) {
+          path = [...trail, next];
+          return true;
+        }
+        if (seen.add(next) && visit(next, [...trail, next])) return true;
+      }
+      return false;
+    }
+
+    if (visit(start, [start])) {
+      reported.addAll(path!);
+      error(
+        '#/components/schemas/$start',
+        'circular \$ref: ${path!.join(' -> ')} never reaches a type',
+      );
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:firespec/src/check.dart';
 import 'package:firespec/src/cli.dart';
 import 'package:firespec/src/spec.dart';
@@ -76,5 +78,43 @@ components:
       allOf(contains('owner/\$ref'), contains('x-firestore-type: reference')),
       allOf(contains('items/\$ref'), contains('x-firestore-type: reference')),
     ]);
+  });
+
+  test('circular \$ref aliases are reported instead of overflowing', () async {
+    const text = '''
+openapi: 3.1.0
+info: {title: Cycle, version: "1"}
+components:
+  schemas:
+    U:
+      type: object
+      x-firestore-collection: u
+      properties:
+        a: {\$ref: "#/components/schemas/A"}
+        l: {\$ref: "#/components/schemas/L"}
+    A: {\$ref: "#/components/schemas/B"}
+    B: {\$ref: "#/components/schemas/A"}
+    L: {type: array, items: {\$ref: "#/components/schemas/L"}}
+''';
+    final doc = parseDocument(text);
+    final errors = checkDocument(
+      doc,
+    ).where((i) => i.severity == Severity.error).map((i) => '$i').toList();
+    expect(errors, [
+      allOf(contains('schemas/A'), contains('circular')),
+      allOf(contains('schemas/L'), contains('circular')),
+    ]);
+    expect(() => buildModel(doc), throwsFormatException);
+
+    final dir = await Directory.systemTemp.createTemp('firespec_cycle_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/c.yaml').writeAsStringSync(text);
+    final err = StringBuffer();
+    final code = await runCli([
+      'check',
+      '${dir.path}/c.yaml',
+    ], io: CliIO(out: err, err: err));
+    expect(code, 1);
+    expect('$err', contains('circular'));
   });
 }

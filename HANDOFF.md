@@ -65,6 +65,19 @@
   - 入れ子の深さは 10 で打ち切り（呼び出しの深さ上限 20 の内側）。自分を含む型は戻る所で map の検査だけ
 - 関数 1 個の長さの上限は公式の文書に書かれていない。実際に当たったのは上の 2 つ（項の連結と 1000 式）
 
+## 試し場（2026-12-17 追加。#466 の 3 段目）
+
+- `web/`（index.html・style.css・app.js・main.dart）。`tool/build_web.sh` で `build/web/` に焼く
+  （`dart compile js -O2`、firespec.js は約 1.1MB。例の YAML は example.js に埋め込むので file:// でも動く）
+- 変換は CLI と同じコード。`lib/src/playground.dart` の `runPlayground` が check と 3 種の生成を 1 回で返し、
+  `web/main.dart` がそれを `window.firespecRun(yaml, mode)` として出す。ロジックは二重に書いていない
+- dart:io を使っていた `loadDocument` を `lib/src/spec_io.dart` に分けた（CLI の動きは不変、全テスト通過）。
+  dart_style（Dart の整形）も JS で動く
+- 確かめ方：手元の静的サーバー＋Playwright で、例の YAML から 4 タブとも中身が出ること、
+  壊した YAML（無い $ref・未知の x-firestore-type・閉じていない YAML）で check のエラーが出て生成タブが空になることを確認。
+  画面写真は `docs/playground-*.png`（check・dart・ts・rules・broken）
+- **公開（GitHub Pages など）はしていない。利用者の判断待ち**
+
 ## 決めたこと
 
 - **流用はコピー。**firestore_entity_gen には依存しない。
@@ -130,7 +143,7 @@
   （文書 ID の名前は今は決めていないので、生成側で `{docId}` などを足す）
 - **`toFirestore()` が `id` を書かない前提で `keys().hasOnly([...])` を作れる**
 - 利用者の方針：Firestore エミュレータで検査を厚くしてから出す（#466 の「順番」の 2）→ 済
-- **次の単位**：試し場（ブラウザ内変換）は 3 番目。Dart で書いた変換を JS にするなら `dart compile js` が使える見込み
+- 試し場（ブラウザ内変換）→ 済（下の「試し場」）
 
 ## 構成
 

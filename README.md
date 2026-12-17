@@ -391,3 +391,19 @@ It needs Node 22+ and Java 21+ (set `FIRESPEC_JAVA_HOME` to pick a JDK).
 `test/rules/node_modules`, the emulator into `test/rules/.emulators`; nothing
 is installed globally. The project id is `demo-firespec`, so the emulator
 never connects to a real project and no login is needed.
+
+## Playground
+
+`web/` is a single static page: paste a spec on the left, and the right
+side shows the check results, Dart, TypeScript and rules in tabs. It runs
+firespec's own Dart code compiled to JavaScript (`web/main.dart` calls
+`lib/src/playground.dart`, the same check and generators as the CLI), so
+nothing is sent to a server.
+
+```sh
+tool/build_web.sh                          # builds build/web
+python3 -m http.server -d build/web 8000   # or any static server
+```
+
+The example spec is loaded at start. Screenshots of the checked page are in
+[`docs/`](docs/).

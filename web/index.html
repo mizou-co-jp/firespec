@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>firespec playground</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>firespec <span>playground</span></h1>
+    <p>Paste an OpenAPI 3.1 spec of your Firestore collections. Everything runs in this page; nothing is sent anywhere.</p>
+  </header>
+  <main>
+    <section class="pane" aria-label="Spec">
+      <div class="bar">
+        <span class="label">firestore.yaml</span>
+        <button type="button" id="reset">Load example</button>
+      </div>
+      <textarea id="spec" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    </section>
+    <section class="pane" aria-label="Output">
+      <div class="bar" role="tablist">
+        <button type="button" role="tab" data-tab="check" aria-selected="true">Check</button>
+        <button type="button" role="tab" data-tab="dart">Dart</button>
+        <button type="button" role="tab" data-tab="ts">TypeScript</button>
+        <button type="button" role="tab" data-tab="rules">Rules</button>
+        <label class="mode" id="mode-label">update check
+          <select id="mode">
+            <option value="full">full</option>
+            <option value="changed">changed</option>
+          </select>
+        </label>
+      </div>
+      <div class="files" id="files"></div>
+      <div class="out" id="out" role="tabpanel"><p class="muted">Loading…</p></div>
+    </section>
+  </main>
+  <script src="example.js"></script>
+  <script src="app.js"></script>
+  <script defer src="firespec.js"></script>
+</body>
+</html>

@@ -1,8 +1,6 @@
 // Loading an OpenAPI 3.1 document and turning its schemas into a small type
 // model that the generators share.
 
-import 'dart:io';
-
 import 'package:yaml/yaml.dart';
 
 import 'naming.dart';
@@ -25,12 +23,6 @@ Object? plain(Object? node) {
     return [for (final e in node as List) plain(e)];
   }
   return node;
-}
-
-/// Reads and parses a YAML (or JSON) document.
-Map<String, Object?> loadDocument(String path) {
-  final text = File(path).readAsStringSync();
-  return parseDocument(text, sourceUrl: path);
 }
 
 /// Parses YAML (or JSON) [text].

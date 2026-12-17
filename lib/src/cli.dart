@@ -12,6 +12,7 @@ import 'gen_rules.dart';
 import 'gen_ts.dart';
 import 'pull.dart';
 import 'spec.dart';
+import 'spec_io.dart';
 
 const _usage = '''
 Usage:

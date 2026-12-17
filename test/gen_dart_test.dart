@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:firespec/src/cli.dart';
 import 'package:firespec/src/gen_dart.dart';
 import 'package:firespec/src/spec.dart';
+import 'package:firespec/src/spec_io.dart';
 import 'package:test/test.dart';
 
 import 'support/run_dart.dart';

@@ -1,6 +1,7 @@
 // Command-line entry point, kept in lib/ so tests can call [runCli] in
 // process.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -8,6 +9,7 @@ import 'package:args/args.dart';
 import 'check.dart';
 import 'gen_dart.dart';
 import 'gen_ts.dart';
+import 'pull.dart';
 import 'spec.dart';
 
 const _usage = '''
@@ -33,7 +35,7 @@ class CliIO {
 }
 
 /// Runs the CLI and returns the process exit code.
-Future<int> runCli(List<String> args, {CliIO? io}) async {
+Future<int> runCli(List<String> args, {CliIO? io, HttpSend? send}) async {
   io ??= CliIO();
   final rewritten = _expandShortcuts(args);
   if (rewritten.isEmpty ||
@@ -51,6 +53,8 @@ Future<int> runCli(List<String> args, {CliIO? io}) async {
         return _check(rest, io);
       case 'gen':
         return _gen(rest, io);
+      case 'pull':
+        return await _pull(rest, io, send);
       default:
         io.err
           ..writeln('Unknown command "$command".')
@@ -196,5 +200,158 @@ int _gen(List<String> args, CliIO io) {
     'Generated ${files.length} files in ${outDir.path} '
     '(${model.collections.length} collections).',
   );
+  return 0;
+}
+
+Future<int> _pull(List<String> args, CliIO io, HttpSend? send) async {
+  const usage = 'Usage: firespec pull -p <PROJECT_ID> -o <spec.yaml>';
+  final parser = ArgParser()
+    ..addOption('project', abbr: 'p', help: 'GCP project id.')
+    ..addOption(
+      'database',
+      abbr: 'd',
+      defaultsTo: '(default)',
+      help: 'Firestore database id.',
+    )
+    ..addOption('out', abbr: 'o', help: 'Spec file to write (default: stdout).')
+    ..addMultiOption(
+      'collection',
+      abbr: 'c',
+      help:
+          'Collection to sample (repeatable). Default: every root '
+          'collection. Subcollections: users/u1/posts.',
+    )
+    ..addOption(
+      'max-docs',
+      defaultsTo: '500',
+      help: 'Maximum documents sampled per collection.',
+    )
+    ..addFlag(
+      'enum',
+      negatable: false,
+      help: 'Turn strings with few repeating values into enums.',
+    )
+    ..addOption(
+      'enum-threshold',
+      defaultsTo: '20',
+      help: 'Max distinct values for an enum.',
+    )
+    ..addOption(
+      'service-account',
+      help:
+          'Service account JSON passed to gcloud as '
+          'GOOGLE_APPLICATION_CREDENTIALS.',
+    )
+    ..addOption(
+      'from-json',
+      help:
+          'Read REST documents from a JSON file shaped like '
+          '{"users": [<document>, ...]} instead of calling Firestore.',
+    );
+  final opts = _parse(parser, args, usage);
+  if (opts.flag('help')) {
+    io.out
+      ..writeln(usage)
+      ..writeln(parser.usage);
+    return 0;
+  }
+  if (opts.rest.isNotEmpty) {
+    throw UsageException('Unexpected arguments: ${opts.rest.join(' ')}', usage);
+  }
+  final maxDocs = int.tryParse(opts.option('max-docs')!);
+  final threshold = int.tryParse(opts.option('enum-threshold')!);
+  if (maxDocs == null || maxDocs < 1 || threshold == null) {
+    throw UsageException(
+      '--max-docs and --enum-threshold take numbers.',
+      usage,
+    );
+  }
+  final collections = opts.multiOption('collection');
+
+  final Map<String, Object?> spec;
+  final fromJson = opts.option('from-json');
+  if (fromJson != null) {
+    Object? parsed;
+    try {
+      parsed = jsonDecode(File(fromJson).readAsStringSync());
+    } on FileSystemException catch (e) {
+      io.err.writeln(
+        'Cannot read $fromJson: ${e.osError?.message ?? e.message}',
+      );
+      return 66;
+    } on FormatException catch (e) {
+      io.err.writeln('$fromJson is not valid JSON: ${e.message}');
+      return 65;
+    }
+    if (parsed is! Map<String, Object?> ||
+        parsed.values.any((v) => v is! List)) {
+      io.err.writeln(
+        '--from-json must contain an object of collection -> '
+        'array of documents.',
+      );
+      return 65;
+    }
+    spec = inferSpec(
+      {
+        for (final e in parsed.entries)
+          if (collections.isEmpty || collections.contains(e.key))
+            e.key: (e.value as List).cast<Map<String, Object?>>(),
+      },
+      title: opts.option('project') ?? 'Firestore',
+      enums: opts.flag('enum'),
+      enumThreshold: threshold,
+    );
+  } else {
+    final project = opts.option('project');
+    if (project == null) {
+      throw UsageException('--project is required.', usage);
+    }
+    if (send == null) {
+      final token = await gcloudAccessToken(
+        serviceAccount: opts.option('service-account'),
+      );
+      if (token == null) {
+        io.err.writeln(
+          'Failed to get an access token via gcloud. Install the Google '
+          'Cloud CLI and run `gcloud auth application-default login`.',
+        );
+        return 1;
+      }
+      send = httpSend(token);
+    }
+    try {
+      spec = await pullSpec(
+        FirestoreRest(
+          project: project,
+          database: opts.option('database')!,
+          send: send,
+        ),
+        collections: collections.isEmpty ? null : collections,
+        maxDocuments: maxDocs,
+        enums: opts.flag('enum'),
+        enumThreshold: threshold,
+        log: io.err.writeln,
+      );
+    } on HttpException catch (e) {
+      io.err.writeln(e.message);
+      return 1;
+    }
+  }
+
+  final schemas = (spec['components'] as Map)['schemas'] as Map;
+  if (schemas.isEmpty) {
+    io.err.writeln('No documents found.');
+    return 1;
+  }
+  final yaml = toYaml(spec);
+  final out = opts.option('out');
+  if (out == null) {
+    io.out.write(yaml);
+  } else {
+    File(out)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(yaml);
+    io.err.writeln('Wrote $out (${schemas.length} collections).');
+  }
   return 0;
 }

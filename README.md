@@ -1,8 +1,22 @@
 # firespec
 
+[![pub package](https://img.shields.io/pub/v/firespec.svg)](https://pub.dev/packages/firespec)
+[![CI](https://github.com/mizou-co-jp/firespec/actions/workflows/ci.yml/badge.svg)](https://github.com/mizou-co-jp/firespec/actions/workflows/ci.yml)
+
 Describe your Firestore collections in **OpenAPI 3.1 YAML**, check the spec,
 and generate Dart and TypeScript models and type-checking security rules
 from it — or pull a first draft of the spec from a live database.
+
+Try it in the browser, nothing is installed or sent anywhere:
+https://mizou-co-jp.github.io/firespec/
+
+Install:
+
+```sh
+dart pub global activate firespec
+```
+
+Use:
 
 ```sh
 firespec check firestore.yaml

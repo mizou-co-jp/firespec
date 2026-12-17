@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:firespec/src/check.dart';
 import 'package:firespec/src/cli.dart';
 import 'package:firespec/src/gen_dart.dart';
+import 'package:firespec/src/pull.dart';
 import 'package:firespec/src/spec.dart';
 import 'package:test/test.dart';
 
@@ -167,6 +169,28 @@ void main() {
     final post = schemas['Post'] as Map;
     expect(post['x-firestore-collection'], 'users/{userId}/posts');
     expect(post['required'], ['t']);
+  });
+
+  test('--enum keeps null in the enum of a nullable field', () {
+    final spec = inferSpec({
+      'users': [
+        doc('users/a', {'role': s('admin')}),
+        doc('users/b', {'role': s('member')}),
+        doc('users/c', {'role': s('member')}),
+        doc('users/d', {'role': nul}),
+      ],
+    }, enums: true);
+    final user = (spec['components'] as Map)['schemas']['User'] as Map;
+    expect((user['properties'] as Map)['role'], {
+      'type': ['string', 'null'],
+      'enum': ['admin', 'member', null],
+    });
+    final doc2 = parseDocument(toYaml(spec));
+    expect(
+      checkDocument(doc2).where((i) => i.severity == Severity.error),
+      isEmpty,
+    );
+    expect(buildModel(doc2).enums.single.values, ['admin', 'member']);
   });
 }
 

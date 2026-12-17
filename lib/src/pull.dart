@@ -303,7 +303,12 @@ class _Context {
         distinct > 0 &&
         distinct <= enumThreshold &&
         distinct < s.stringCount;
-    return {'type': 'string', if (isEnum) 'enum': s.strings.toList()..sort()};
+    return {
+      'type': 'string',
+      // JSON Schema checks enum on its own, so a nullable enum lists null.
+      if (isEnum)
+        'enum': <Object?>[...s.strings.toList()..sort(), if (s.sawNull) null],
+    };
   }
 
   Map<String, Object?> _map(_Shape s, {bool forceProperties = false}) {

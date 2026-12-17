@@ -1,0 +1,19 @@
+# Files not shipped to pub.dev
+.github/
+.dart_tool/
+.playwright-mcp/
+.DS_Store
+HANDOFF.md
+pubspec.lock
+build/
+web/
+docs/
+tool/
+test/rules/node_modules/
+test/rules/.emulators/
+test/rules/.config/
+test/rules/*.log
+example/ts/node_modules/
+example/ts/dist/
+/firespec
+test/rules/package-lock.json

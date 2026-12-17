@@ -1,10 +1,17 @@
 name: firespec
 description: >-
   Describe Firestore collections in OpenAPI 3.1 YAML, check the spec, generate
-  Dart and TypeScript models from it, and pull a spec from a live database.
+  Dart and TypeScript models and security rules from it, and pull a spec from
+  a live database.
 version: 0.1.0
-publish_to: none
 repository: https://github.com/mizou-co-jp/firespec
+homepage: https://mizou-co-jp.github.io/firespec/
+topics:
+  - firestore
+  - firebase
+  - openapi
+  - codegen
+  - cli
 
 environment:
   sdk: ^3.9.0

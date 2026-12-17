@@ -373,6 +373,21 @@ List<Issue> checkDocument(Map<String, Object?> doc) {
     checkSchema(e.value, '#/components/schemas/${e.key}', topLevel: true);
   }
   _checkCycles(schemas, error);
+
+  // Type names: only meaningful once the document is otherwise valid.
+  if (!issues.any((i) => i.severity == Severity.error)) {
+    try {
+      for (final r in buildModel(doc).renames) {
+        warn(
+          '#/components/schemas/${r.schema}',
+          'type name "${r.wanted}" is already used; generated as '
+              '"${r.used}" (rename a schema or property to choose the name)',
+        );
+      }
+    } on FormatException catch (e) {
+      error('#/components/schemas', e.message);
+    }
+  }
   return issues;
 }
 

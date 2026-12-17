@@ -117,4 +117,53 @@ components:
     expect(code, 1);
     expect('$err', contains('circular'));
   });
+
+  test('type names that collide are made unique with a warning', () {
+    final doc = parseDocument('''
+openapi: 3.1.0
+info: {title: Names, version: "1"}
+components:
+  schemas:
+    User:
+      type: object
+      x-firestore-collection: users
+      properties:
+        profile:
+          type: object
+          properties:
+            bio: {type: string}
+        role: {type: string, enum: [a, b]}
+    UserProfile:
+      type: object
+      properties:
+        avatar: {type: string}
+    UserRole: {type: string, enum: [x, y]}
+    FirespecGeoPoint:
+      type: object
+      properties:
+        lat: {type: number}
+''');
+    final model = buildModel(doc);
+    final names = [
+      ...model.objects.map((o) => o.name),
+      ...model.enums.map((e) => e.name),
+    ];
+    expect(names.toSet().length, names.length, reason: '$names');
+    expect(
+      names,
+      containsAll(['UserProfile', 'UserProfile2', 'UserRole', 'UserRole2']),
+    );
+    expect(names, isNot(contains('FirespecGeoPoint')));
+    final warnings = checkDocument(
+      doc,
+    ).where((i) => i.severity == Severity.warning).map((i) => '$i').toList();
+    expect(
+      warnings,
+      unorderedMatches([
+        contains('"UserProfile2"'),
+        contains('"UserRole2"'),
+        contains('"FirespecGeoPoint2"'),
+      ]),
+    );
+  });
 }

@@ -196,7 +196,19 @@ class SpecModel {
   final Map<String, String?> enumOwners = {};
 
   Iterable<ObjectModel> get collections => objects.where((o) => o.isCollection);
+
+  /// Type names changed because they were already taken.
+  final List<({String schema, String wanted, String used})> renames = [];
 }
+
+/// Names the generated runtime defines; specs cannot use them for types.
+const runtimeTypeNames = {'FirespecGeoPoint', 'FirespecEncoder'};
+
+bool _isEnumSchema(Map<String, Object?> s) =>
+    s[r'$ref'] == null &&
+    s['x-firestore-type'] == null &&
+    typeNames(s).where((t) => t != 'null').singleOrNull == 'string' &&
+    s['enum'] is List;
 
 /// Builds a [SpecModel]. The document must have passed `check` without
 /// errors; anything unexpected throws [FormatException].
@@ -221,15 +233,48 @@ SpecModel buildModel(Map<String, Object?> doc) {
   late final Object Function(String name) declare;
   final resolving = <String>{};
 
+  // Every generated type name (classes and enums share one namespace in
+  // both Dart and TypeScript). Named schemas claim theirs first; inline
+  // schemas get a number when theirs is taken.
+  final used = <String>{...runtimeTypeNames};
+  var current = ''; // the component schema being resolved, for warnings
+  String claim(String wanted) {
+    var name = wanted;
+    var n = 2;
+    while (!used.add(name)) {
+      name = '$wanted${n++}';
+    }
+    if (name != wanted) {
+      model.renames.add((schema: current, wanted: wanted, used: name));
+    }
+    return name;
+  }
+
+  final typeNameOf = <String, String>{};
+  for (final name in schemas.keys) {
+    final s = schemas[name];
+    if (s is Map<String, Object?> && (isClassSchema(s) || _isEnumSchema(s))) {
+      current = name;
+      typeNameOf[name] = claim(pascalCase(name));
+    }
+  }
+
   FType resolve(
     Map<String, Object?> s,
     String suggestedName,
     String? owner, {
     bool nullable = false,
+    bool claimed = false,
   }) {
     final wrapped = nullableWrapperTarget(s);
     if (wrapped != null) {
-      return resolve(wrapped, suggestedName, owner, nullable: true);
+      return resolve(
+        wrapped,
+        suggestedName,
+        owner,
+        nullable: true,
+        claimed: claimed,
+      );
     }
     nullable = nullable || allowsNull(s);
     final ref = s[r'$ref'];
@@ -259,7 +304,7 @@ SpecModel buildModel(Map<String, Object?> doc) {
       case 'string':
         final e = s['enum'];
         if (e is List) {
-          final en = EnumType(suggestedName, [
+          final en = EnumType(claimed ? suggestedName : claim(suggestedName), [
             for (final v in e)
               if (v != null) '$v',
           ], nullable: nullable);
@@ -294,7 +339,7 @@ SpecModel buildModel(Map<String, Object?> doc) {
           );
         }
         final m = ObjectModel(
-          suggestedName,
+          claimed ? suggestedName : claim(suggestedName),
           description: s['description'] as String?,
         )..ownerCollection = owner;
         model.objects.add(m);
@@ -312,19 +357,22 @@ SpecModel buildModel(Map<String, Object?> doc) {
     final collection = s['x-firestore-collection'] as String?;
     if (isClassSchema(s)) {
       final m = ObjectModel(
-        pascalCase(name),
+        typeNameOf[name]!,
         schemaName: name,
         collection: collection,
         description: s['description'] as String?,
       )..ownerCollection = collection;
       named[name] = m;
       model.objects.add(m);
+      final outer = current;
+      current = name;
       _fillProperties(
         m,
         s,
         (sub, n, _, {nullable = false}) =>
             resolve(sub, n, collection, nullable: nullable),
       );
+      current = outer;
       return m;
     }
     // Enums, aliases, maps, Firestore types: resolve in place. Only class
@@ -333,7 +381,15 @@ SpecModel buildModel(Map<String, Object?> doc) {
     if (!resolving.add(name)) {
       throw FormatException('Circular \$ref through schema "$name"');
     }
-    final t = resolve(s, pascalCase(name), null);
+    final outer = current;
+    current = name;
+    final t = resolve(
+      s,
+      typeNameOf[name] ?? pascalCase(name),
+      null,
+      claimed: typeNameOf.containsKey(name),
+    );
+    current = outer;
     resolving.remove(name);
     named[name] = t;
     return t;

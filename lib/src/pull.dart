@@ -173,7 +173,13 @@ Map<String, Object?> inferSpec(
     knownCollections: known,
   );
   final schemas = <String, Object?>{};
+  // `users/u1/posts` and `users/u2/posts` are the same collection.
+  final grouped = <String, (String, List<Map<String, Object?>>)>{};
   for (final MapEntry(:key, :value) in byCollection.entries) {
+    final entry = grouped.putIfAbsent(_normalize(key), () => (key, []));
+    entry.$2.addAll(value);
+  }
+  for (final (key, value) in grouped.values) {
     final shape = _Shape();
     for (final doc in value) {
       shape.add({

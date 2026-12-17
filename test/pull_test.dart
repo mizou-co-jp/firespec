@@ -132,6 +132,42 @@ void main() {
       );
     }
   });
+
+  test('subcollections of different parents become one schema', () async {
+    final err = StringBuffer();
+    final path = '${dir.path}/sub.yaml';
+    File('${dir.path}/docs.json').writeAsStringSync(
+      jsonEncode({
+        'users/u1/posts': [
+          doc('users/u1/posts/p1', {'t': s('a')}),
+        ],
+        'users/u2/posts': [
+          doc('users/u2/posts/p2', {'t': s('b'), 'n': i(1)}),
+        ],
+      }),
+    );
+    expect(
+      await runCli([
+        'pull',
+        '--from-json',
+        '${dir.path}/docs.json',
+        '-o',
+        path,
+      ], io: CliIO(out: err, err: err)),
+      0,
+      reason: '$err',
+    );
+    expect(
+      await runCli(['check', path], io: CliIO(out: err, err: err)),
+      0,
+      reason: '$err',
+    );
+    final schemas = (loadDocument(path)['components'] as Map)['schemas'] as Map;
+    expect(schemas.keys, ['Post']);
+    final post = schemas['Post'] as Map;
+    expect(post['x-firestore-collection'], 'users/{userId}/posts');
+    expect(post['required'], ['t']);
+  });
 }
 
 /// Timestamps are compared as instants (the text form may differ).

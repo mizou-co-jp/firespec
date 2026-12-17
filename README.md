@@ -1,13 +1,14 @@
 # firespec
 
 Describe your Firestore collections in **OpenAPI 3.1 YAML**, check the spec,
-and generate Dart and TypeScript models from it — or pull a first draft of
-the spec from a live database.
+and generate Dart and TypeScript models and type-checking security rules
+from it — or pull a first draft of the spec from a live database.
 
 ```sh
 firespec check firestore.yaml
 firespec gen dart firestore.yaml -o lib/firestore
 firespec gen ts   firestore.yaml -o src/firestore
+firespec gen rules firestore.yaml -o firestore.rules
 firespec pull -p my-project -o firestore.yaml
 ```
 
@@ -68,6 +69,7 @@ A complete example (users, teams, posts) is in
 | `x-firestore-collection` | a schema directly under `components.schemas` | The schema describes documents of this collection. Subcollections use wildcards: `users/{userId}/posts`. |
 | `x-firestore-type` | any schema | A Firestore type OpenAPI cannot express: `timestamp`, `reference`, `geopoint`, `bytes`, or `any`. |
 | `x-firestore-reference` | with `x-firestore-type: reference` | The collection the reference points to. |
+| `x-firestore-rules` | a collection schema | Who may read and write, for `gen rules`: `{read: "request.auth != null", write: "..."}`. Keys: `read`, `write`, `create`, `update`, `delete`. |
 
 Each Firestore type is written as the closest OpenAPI type, so other tools
 still understand it:
@@ -115,7 +117,13 @@ Validates the document and prints every problem with its location:
 - `x-firestore-type` is known and matches `type` (a timestamp is a string, a
   geopoint an object with latitude and longitude);
 - `x-firestore-reference` names a declared collection;
-- collection paths are well formed (`users/{userId}/posts`) and unique.
+- collection paths are well formed (`users/{userId}/posts`) and unique;
+- `x-firestore-rules` has known keys and string conditions; `minLength` /
+  `maxLength` / `minimum` / `maximum` have the right value types;
+- the generated rules stay within Firestore's limits (see `gen rules`): it
+  warns when a write may evaluate more than 1000 expressions, when an
+  object is nested deeper than 10 levels or recurses, and when the ruleset
+  exceeds 256 KB.
 
 It exits with 1 when there are errors. Warnings (unknown `x-firestore-*`
 keys, a timestamp without `format: date-time`, ...) do not fail. `gen` runs
@@ -199,6 +207,94 @@ const encoder: FirespecEncoder = {
 To use them with `withConverter`, wrap them in your own
 `FirestoreDataConverter`. Pass `--no-converters` to emit types only.
 
+## `firespec gen rules`
+
+```sh
+firespec gen rules firestore.yaml -o firestore.rules [--update full|changed]
+```
+
+Writes a `firestore.rules` that makes Firestore enforce the spec's types.
+For each collection it emits a function `isValid<Type>(data)` and a
+`match` block (`match /users/{userId}/posts/{docId}`); embedded objects get
+their own `isValid<Type>` functions.
+
+Each function checks:
+
+| Spec | Rule |
+|---|---|
+| the property list | `data.keys().hasOnly([...])` — fields not in the spec are refused |
+| `required` | `data.keys().hasAll([...])` |
+| optional property | `!('x' in data) \|\| ...` |
+| `type: [T, "null"]` | `data.x == null \|\| ...`; without `"null"`, null is refused |
+| string / integer / number / boolean | `is string` / `is int` / `is number` (int or float) / `is bool` |
+| timestamp / reference / geopoint / bytes | `is timestamp` / `is path` / `is latlng` / `is bytes` |
+| `enum` | `data.x in ['a', 'b']`; an array of enums: `hasOnly([...])` |
+| `minLength` / `maxLength` | `data.x.size() >= n` / `<= n` |
+| `minimum` / `maximum` / `exclusiveMinimum` / `exclusiveMaximum` | `>=` / `<=` / `>` / `<` |
+| nested object | `data.x is map && isValidUserSettings(data.x)` |
+| array / `additionalProperties` map | `is list` / `is map` only (rules cannot loop over elements) |
+| `x-firestore-type: any` | anything |
+
+**Who may read or write cannot be read from a schema.** By default every
+collection is closed:
+
+```
+match /users/{docId} {
+  allow read, write: if false;
+}
+```
+
+Either call the functions from your own rules (copy them, or start from the
+generated file), or put the conditions in the spec:
+
+```yaml
+Post:
+  x-firestore-collection: users/{userId}/posts
+  x-firestore-rules:
+    read: "request.auth != null"
+    write: "request.auth != null && request.auth.uid == userId"
+```
+
+which becomes
+
+```
+allow read: if request.auth != null;
+allow create: if (request.auth != null && request.auth.uid == userId) && isValidPost(request.resource.data);
+allow update: if (request.auth != null && request.auth.uid == userId) && isValidPost(request.resource.data);
+allow delete: if request.auth != null && request.auth.uid == userId;
+```
+
+`create` / `update` / `delete` override `write` for that operation. The
+conditions are copied as written; the path wildcards (`userId`, and `docId`
+for the document) can be used in them.
+
+**Updates.** By default (`--update full`) every update checks the whole new
+document. With `--update changed`, `update` calls
+`isValid<Type>_update(request.resource.data, resource.data)`, which checks
+the key set (`hasOnly` / `hasAll`) and only the top-level fields that the
+write changes (`request.resource.data.diff(resource.data).affectedKeys()`).
+That evaluates fewer expressions, but a document that is already invalid
+(written before the rules, or by the Admin SDK) stays invalid in the fields
+nobody touches.
+
+**Firestore's limits.** Rules cannot recurse, allow a call depth of 20, a
+chain of about 100 `&&` terms per expression, and 1000 evaluated
+expressions per request. So:
+
+- an object that contains itself (`Tree.child: Tree`) is checked as a
+  plain map from the point where it would recurse;
+- objects nested deeper than 10 levels are checked as plain maps;
+- long chains are grouped in parentheses;
+- `check` and `gen rules` warn when a collection may evaluate more than
+  1000 expressions. The estimate counts every branch and errs on the high
+  side; in the emulator, about 36 optional strings with both length limits,
+  45 required ones, or 12 nested objects of 4 fields reach the real limit.
+  Fields that are absent cost less, so the warning is a worst case.
+
+`gen rules` does not overwrite a file that firespec did not write (pass
+`--force`). The generated rules are tested in the Firestore emulator: see
+[Testing](#testing).
+
 ## `firespec pull`
 
 Samples documents through the Firestore REST API and infers a spec:
@@ -236,3 +332,29 @@ dart compile exe bin/firespec.dart -o firespec
 
 Set `FIRESPEC_TSC=/path/to/typescript/bin/tsc` to also compile and run the
 generated TypeScript in the tests.
+
+## Testing
+
+`dart test` covers the CLI and the shape of the generated code.
+The generated rules are run in the Firestore emulator separately:
+
+```sh
+tool/test_rules.sh          # both update modes
+tool/test_rules.sh full     # one mode
+```
+
+It generates rules from [`test/rules/spec.yaml`](test/rules/spec.yaml) (every
+field type, null, limits, enums, nested and recursive objects, a
+subcollection, a closed collection, a 100-field collection) and from
+`example/firestore.yaml`, then runs
+[`test/rules/rules.test.mjs`](test/rules/rules.test.mjs) with
+`@firebase/rules-unit-testing` under `firebase emulators:exec --only
+firestore`. Valid documents must be accepted; wrong types, missing required
+fields, unknown fields, values outside an enum, null where null is not
+allowed and values outside the limits must be refused.
+
+It needs Node 22+ and Java 21+ (set `FIRESPEC_JAVA_HOME` to pick a JDK).
+`firebase-tools` and the test libraries are installed into
+`test/rules/node_modules`, the emulator into `test/rules/.emulators`; nothing
+is installed globally. The project id is `demo-firespec`, so the emulator
+never connects to a real project and no login is needed.

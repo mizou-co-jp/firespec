@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 
 import 'check.dart';
+import 'gen_dart.dart';
 import 'spec.dart';
 
 const _usage = '''
@@ -47,6 +48,8 @@ Future<int> runCli(List<String> args, {CliIO? io}) async {
     switch (command) {
       case 'check':
         return _check(rest, io);
+      case 'gen':
+        return _gen(rest, io);
       default:
         io.err
           ..writeln('Unknown command "$command".')
@@ -132,6 +135,58 @@ int _check(List<String> args, CliIO io) {
   io.out.writeln(
     '$path: OK (${model.collections.length} collections, '
     '${model.objects.length} classes, ${model.enums.length} enums).',
+  );
+  return 0;
+}
+
+int _gen(List<String> args, CliIO io) {
+  const usage = 'Usage: firespec gen <dart|ts> <spec.yaml> -o <dir>';
+  final parser = ArgParser()
+    ..addOption(
+      'out',
+      abbr: 'o',
+      help:
+          'Output directory (default: lib/firespec for dart, '
+          'src/firespec for ts).',
+    );
+  final opts = _parse(parser, args, usage);
+  if (opts.flag('help')) {
+    io.out
+      ..writeln(usage)
+      ..writeln(parser.usage);
+    return 0;
+  }
+  if (opts.rest.length != 2) {
+    throw UsageException('Expected a language and one spec file.', usage);
+  }
+  final [lang, path] = opts.rest;
+  if (lang != 'dart' && lang != 'ts') {
+    throw UsageException(
+      'Unknown language "$lang" (expected dart or ts). '
+      '`gen rules` is not available yet.',
+      usage,
+    );
+  }
+  final doc = _loadChecked(path, io, quiet: true);
+  if (doc == null) {
+    io.err.writeln('$path: fix the errors above (see `firespec check`).');
+    return 1;
+  }
+  final model = buildModel(doc);
+  final source = path.split(Platform.pathSeparator).last;
+  final files = switch (lang) {
+    'dart' => generateDart(model, source: source),
+    _ => throw StateError('unreachable'),
+  };
+  final outDir = Directory(
+    opts.option('out') ?? (lang == 'dart' ? 'lib/firespec' : 'src/firespec'),
+  )..createSync(recursive: true);
+  for (final f in files) {
+    File('${outDir.path}/${f.path}').writeAsStringSync(f.contents);
+  }
+  io.out.writeln(
+    'Generated ${files.length} files in ${outDir.path} '
+    '(${model.collections.length} collections).',
   );
   return 0;
 }

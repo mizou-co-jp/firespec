@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        sdk: ['3.9.0', stable]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # Lets test/gen_ts_test.dart compile the generated TypeScript with tsc.
+      - name: Install TypeScript
+        run: npm install --prefix "$RUNNER_TEMP/ts" typescript
+      - run: dart pub get
+      - if: matrix.sdk == 'stable'
+        run: dart format --output=none --set-exit-if-changed lib bin test web
+      - run: dart analyze --fatal-infos
+      - run: dart test
+        env:
+          FIRESPEC_TSC: ${{ runner.temp }}/ts/node_modules/typescript/lib/tsc.js
+      - run: dart pub publish --dry-run

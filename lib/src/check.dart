@@ -265,7 +265,7 @@ List<Issue> checkDocument(Map<String, Object?> doc) {
     if (access != null) {
       final rp = '$path/x-firestore-rules';
       if (!topLevel || !s.containsKey('x-firestore-collection')) {
-        error(rp, 'only allowed on a collection document schema');
+        warn(rp, 'only used on a collection document schema; ignored');
       }
       if (access is! Map || access.isEmpty) {
         error(

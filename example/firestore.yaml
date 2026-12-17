@@ -75,10 +75,15 @@ components:
     Post:
       type: object
       x-firestore-collection: users/{userId}/posts
+      x-firestore-rules:
+        read: "request.auth != null"
+        write: "request.auth != null && request.auth.uid == userId"
       required: [title, body, publishedAt]
       properties:
         title:
           type: string
+          minLength: 1
+          maxLength: 120
         body:
           type: string
         publishedAt:

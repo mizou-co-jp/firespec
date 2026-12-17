@@ -76,12 +76,18 @@ export FIREBASE_EMULATORS_PATH="$dir/.emulators"
 export XDG_CONFIG_HOME="$dir/.config"
 export CI=true
 
+# The example spec's rules too (compiled and tried once per mode).
+example="$dir/example.rules"
+
 for mode in "${modes[@]}"; do
   rules="$dir/$mode.rules"
   echo "== update mode: $mode"
   (cd "$root" && dart run bin/firespec.dart gen rules test/rules/spec.yaml \
     -o "$rules" --update "$mode" --force)
-  FIRESPEC_RULES="$rules" FIRESPEC_UPDATE="$mode" \
+  (cd "$root" && dart run bin/firespec.dart gen rules example/firestore.yaml \
+    -o "$example" --update "$mode" --force)
+  FIRESPEC_RULES="$rules" FIRESPEC_EXAMPLE_RULES="$example" \
+    FIRESPEC_UPDATE="$mode" \
     node_modules/.bin/firebase emulators:exec --only firestore \
     --project demo-firespec \
     "node --test --test-reporter=spec rules.test.mjs"

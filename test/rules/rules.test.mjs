@@ -214,3 +214,41 @@ describe(`update mode: ${updateMode}`, () => {
     await (updateMode === 'changed' ? assertSucceeds(write) : assertFails(write));
   });
 });
+
+// The rules generated from example/firestore.yaml: they compile, and the
+// x-firestore-rules condition on posts uses the {userId} wildcard.
+describe('example/firestore.yaml', () => {
+  let ex;
+  before(async () => {
+    ex = await initializeTestEnvironment({
+      projectId: 'demo-firespec-example',
+      firestore: {
+        rules: readFileSync(process.env.FIRESPEC_EXAMPLE_RULES, 'utf8'),
+      },
+    });
+  });
+  after(async () => ex?.cleanup());
+
+  const post = { title: 'Hello', body: 'First post', publishedAt: Timestamp.now() };
+  test('the owner may write a valid post', () =>
+    assertSucceeds(
+      setDoc(doc(ex.authenticatedContext('u1').firestore(), 'users/u1/posts/p1'), post),
+    ));
+  test('another user may not', () =>
+    assertFails(
+      setDoc(doc(ex.authenticatedContext('u2').firestore(), 'users/u1/posts/p2'), post),
+    ));
+  test('the owner may not write an empty title (minLength)', () =>
+    assertFails(
+      setDoc(doc(ex.authenticatedContext('u1').firestore(), 'users/u1/posts/p3'), {
+        ...post,
+        title: '',
+      }),
+    ));
+  test('users stay closed (no x-firestore-rules)', () =>
+    assertFails(
+      setDoc(doc(ex.authenticatedContext('u1').firestore(), 'users/u1'), {
+        displayName: 'A',
+      }),
+    ));
+});

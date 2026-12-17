@@ -1,0 +1,5 @@
+node_modules/
+.emulators/
+.config/
+*.rules
+*-debug.log

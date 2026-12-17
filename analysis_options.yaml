@@ -1,1 +1,6 @@
 include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    - test/rules/node_modules/**
+    - test/rules/.emulators/**

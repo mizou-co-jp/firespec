@@ -1,0 +1,93 @@
+# Spec for the emulator test (tool/test_rules.sh). Covers every field type,
+# null, required, limits, enums, nested maps, a subcollection, a closed
+# collection, a recursive object and a chain deeper than the nesting limit.
+openapi: 3.1.0
+info:
+  title: rules test
+  version: "1"
+components:
+  schemas:
+    Item:
+      type: object
+      x-firestore-collection: items
+      x-firestore-rules:
+        read: "true"
+        write: "true"
+      required: [name, count, price, active, createdAt, location, owner, blob, tags, kind, note, meta]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 10}
+        count: {type: integer, minimum: 0, maximum: 100}
+        price: {type: number, exclusiveMinimum: 0}
+        active: {type: boolean}
+        createdAt: {type: string, format: date-time, x-firestore-type: timestamp}
+        location: {$ref: "#/components/schemas/GeoPoint"}
+        owner: {type: string, x-firestore-type: reference, x-firestore-reference: items}
+        blob: {type: string, contentEncoding: base64, x-firestore-type: bytes}
+        tags: {type: array, items: {type: string}}
+        colors: {type: array, items: {type: string, enum: [red, blue]}}
+        kind: {type: string, enum: [a, b]}
+        note: {type: [string, "null"]}
+        seenAt: {type: [string, "null"], format: date-time, x-firestore-type: timestamp}
+        meta:
+          type: object
+          required: [level]
+          properties:
+            level: {type: integer}
+            inner:
+              type: object
+              required: [deep]
+              properties:
+                deep: {type: boolean}
+        extra: {type: object, additionalProperties: {type: string}}
+        anything: {x-firestore-type: any}
+    Comment:
+      type: object
+      x-firestore-collection: items/{itemId}/comments
+      x-firestore-rules:
+        read: "true"
+        write: "request.auth != null"
+      required: [text]
+      properties:
+        text: {type: string}
+    Closed:
+      type: object
+      x-firestore-collection: closed
+      properties:
+        x: {type: string}
+    Node:
+      type: object
+      x-firestore-collection: nodes
+      x-firestore-rules: {read: "true", write: "true"}
+      required: [label]
+      properties:
+        label: {type: string}
+        child: {$ref: "#/components/schemas/TreeNode"}
+    TreeNode:
+      type: object
+      required: [label]
+      properties:
+        label: {type: string}
+        child: {$ref: "#/components/schemas/TreeNode"}
+    Deep:
+      type: object
+      x-firestore-collection: deep
+      x-firestore-rules: {read: "true", write: "true"}
+      properties: {n: {$ref: "#/components/schemas/L1"}}
+    L1: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L2"}}}
+    L2: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L3"}}}
+    L3: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L4"}}}
+    L4: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L5"}}}
+    L5: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L6"}}}
+    L6: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L7"}}}
+    L7: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L8"}}}
+    L8: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L9"}}}
+    L9: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L10"}}}
+    L10: {type: object, required: [v], properties: {v: {type: integer}, n: {$ref: "#/components/schemas/L11"}}}
+    L11: {type: object, required: [v], properties: {v: {type: integer}}}
+    GeoPoint:
+      type: object
+      x-firestore-type: geopoint
+      required: [latitude, longitude]
+      properties:
+        latitude: {type: number}
+        longitude: {type: number}

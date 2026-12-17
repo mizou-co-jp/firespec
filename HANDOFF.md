@@ -41,13 +41,17 @@
   文書 ID のワイルドカードは `{docId}`（パスと重なれば `docId2`）
 - 更新：既定 `--update full`（毎回全体）。`--update changed` で `isValid<型>_update(data, before)`
   （キー集合は毎回、項目は `diff().affectedKeys()` で変わった最上位だけ）
+- **既定の FirespecEncoder の出力は規則に拒まれる**（親のレビューで指摘）。toFirestore() は既定で reference を
+  パスの文字列、geopoint を `{latitude, longitude}`、bytes を Uint8List/Uint8Array で書くが、規則は
+  `is path` / `is latlng` / `is bytes` を求める。README に encoder の渡し方を書き、生成する規則の先頭にも注記し、
+  該当する項目があれば gen rules が `note:` を 1 行出す。エミュレータでも拒まれることを 1 本で確認
 - 手書きの `firestore.rules` は `--force` なしでは上書きしない（先頭行が firespec の印かで判定）
 - **エミュレータの検査は `tool/test_rules.sh`**（Dart のテストとは別）。Node 22 と Java 21 以上が要る。
   手元の既定 `java` は 17 なので、スクリプトが `/opt/homebrew/opt/openjdk`（26）を自分で選ぶ。
   npm の物は `test/rules/node_modules`、エミュレータの jar は `test/rules/.emulators`、firebase-tools の設定は
   `test/rules/.config` に入る（どれも .gitignore 済み）。プロジェクト ID は `demo-firespec`、ログインなし
-- 1 方式あたり 48 本（受理 13・拒否 34・更新方式の差 1）× 2 方式、すべて通過。
-  拒否は型違い 13・必須欠け 3・余分な項目 2・enum 外 2・null 不可に null 2・制限 6・アクセス条件 4・更新 2
+- 1 方式あたり 49 本（受理 13・拒否 35・更新方式の差 1）× 2 方式、すべて通過。
+  拒否は型違い 13・必須欠け 3・余分な項目 2・enum 外 2・null 不可に null 2・制限 6・アクセス条件 4・更新 2・既定の encoder の出力 1
 - **検査が落ちることも確認済み**：生成器を 1 か所ずつ壊して流し、どれも落ちた
   （int→number で 1 本、enum を外して 1 本、null を常に許して 2 本、必須を任意扱いで 4 本、
   maxLength を外して 1 本、入れ子の関数呼び出しを外して 5 本、hasOnly を無効にして多数、

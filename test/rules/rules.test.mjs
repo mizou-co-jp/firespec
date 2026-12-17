@@ -171,6 +171,17 @@ describe('rejected', () => {
   test('extra: unknown field in a nested map', () =>
     assertFails(item(withValue('meta', { level: 1, other: 2 }))));
   // Enum.
+  // What the generated toFirestore() writes with the default
+  // FirespecEncoder: a reference as its path string and a geopoint as a
+  // plain {latitude, longitude} map. The rules want real SDK values.
+  test('default encoder: path string and plain geopoint are denied', () =>
+    assertFails(
+      item({
+        ...fullItem(),
+        owner: 'items/other',
+        location: { latitude: 35.6, longitude: 139.7 },
+      }),
+    ));
   test('enum: value outside the list', () =>
     assertFails(item(withValue('kind', 'c'))));
   test('enum: list item outside the list', () =>

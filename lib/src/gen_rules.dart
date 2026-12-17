@@ -36,9 +36,14 @@ typedef RulesNote = ({String schema, String message});
 
 /// The generated ruleset and what was noticed while generating it.
 class RulesOutput {
-  RulesOutput(this.text, this.notes, this.expressions);
+  RulesOutput(this.text, this.notes, this.expressions, this.encoderKinds);
   final String text;
   final List<RulesNote> notes;
+
+  /// Firestore types the rules check that the generated `toFirestore()`
+  /// does not write as such without a `FirespecEncoder`
+  /// (reference / geopoint / bytes).
+  final List<String> encoderKinds;
 
   /// Estimated expressions per write, by collection path.
   final Map<String, int> expressions;
@@ -77,7 +82,24 @@ class _RulesGenerator {
       ..writeln('//')
       ..writeln('// Access is closed unless the collection schema sets')
       ..writeln('// x-firestore-rules. The isValid<Type>(data) functions only')
-      ..writeln('// check types; call them from your own allow statements.')
+      ..writeln('// check types; call them from your own allow statements.');
+    final kinds = encoderKindsOf(model);
+    if (kinds.isNotEmpty) {
+      b
+        ..writeln('//')
+        ..writeln(
+          '// These rules require real ${kinds.join(' / ')} values '
+          '(${kinds.map((k) => 'is ${_rulesTypeOf[k]}').join(', ')}).',
+        )
+        ..writeln(
+          '// The generated toFirestore() writes them as plain data unless',
+        )
+        ..writeln(
+          '// you pass a FirespecEncoder that converts them to SDK types;',
+        )
+        ..writeln('// without one, those writes are denied. See the README.');
+    }
+    b
       ..writeln("rules_version = '2';")
       ..writeln()
       ..writeln('service cloud.firestore {')
@@ -115,7 +137,7 @@ class _RulesGenerator {
             '$rulesetSizeLimit',
       ));
     }
-    return RulesOutput(text, notes, expressions);
+    return RulesOutput(text, notes, expressions, kinds);
   }
 
   void _note(ObjectModel m, String message) =>
@@ -330,6 +352,31 @@ class _RulesGenerator {
     b.writeln('    }');
     return b.toString();
   }
+}
+
+const _rulesTypeOf = {
+  'reference': 'path',
+  'geopoint': 'latlng',
+  'bytes': 'bytes',
+};
+
+/// The kinds among reference / geopoint / bytes that the rules for [model]
+/// check (direct properties; list and map contents are not checked).
+List<String> encoderKindsOf(SpecModel model) {
+  final found = <String>{};
+  for (final o in model.objects) {
+    for (final p in o.properties) {
+      if (p.type case FirestoreType(
+        :final kind,
+      ) when _rulesTypeOf.containsKey(kind)) {
+        found.add(kind);
+      }
+    }
+  }
+  return [
+    for (final k in _rulesTypeOf.keys)
+      if (found.contains(k)) k,
+  ];
 }
 
 /// Name of the function that checks [m].

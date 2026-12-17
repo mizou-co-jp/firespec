@@ -4,6 +4,11 @@
 // Access is closed unless the collection schema sets
 // x-firestore-rules. The isValid<Type>(data) functions only
 // check types; call them from your own allow statements.
+//
+// These rules require real reference / geopoint / bytes values (is path, is latlng, is bytes).
+// The generated toFirestore() writes them as plain data unless
+// you pass a FirespecEncoder that converts them to SDK types;
+// without one, those writes are denied. See the README.
 rules_version = '2';
 
 service cloud.firestore {

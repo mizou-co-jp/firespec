@@ -422,6 +422,13 @@ int _writeRules(SpecModel model, String source, ArgResults opts, CliIO io) {
   for (final n in result.notes) {
     io.out.writeln('warning: #/components/schemas/${n.schema}: ${n.message}');
   }
+  if (result.encoderKinds.isNotEmpty) {
+    io.out.writeln(
+      'note: the rules require real ${result.encoderKinds.join(' / ')} '
+      'values; pass a FirespecEncoder to toFirestore() or those writes are '
+      'denied (see README, gen rules).',
+    );
+  }
   out
     ..parent.createSync(recursive: true)
     ..writeAsStringSync(result.text);

@@ -291,6 +291,34 @@ expressions per request. So:
   45 required ones, or 12 nested objects of 4 fields reach the real limit.
   Fields that are absent cost less, so the warning is a worst case.
 
+**Pass a `FirespecEncoder` when the spec has references, geopoints or
+bytes.** The rules check `is path`, `is latlng` and `is bytes`, but by
+default the generated `toFirestore()` writes a reference as its path string
+(`teams/t1`), a geopoint as a `{latitude, longitude}` map and bytes as
+`Uint8List` / `Uint8Array`. Those writes are denied with
+`PERMISSION_DENIED` and no other hint. Convert them to SDK types:
+
+```dart
+final encoder = FirespecEncoder(
+  reference: (path) => FirebaseFirestore.instance.doc(path),
+  geoPoint: (g) => GeoPoint(g.latitude, g.longitude),
+  bytes: (b) => Blob(b),
+);
+await doc.set(user.toFirestore(encoder));
+```
+
+```ts
+const encoder: FirespecEncoder = {
+  reference: (path) => doc(db, path),
+  geoPoint: (g) => new GeoPoint(g.latitude, g.longitude),
+  bytes: (b) => Bytes.fromUint8Array(b),
+};
+await setDoc(ref, userToFirestore(user, encoder));
+```
+
+`gen rules` prints a note and writes the same warning at the top of the
+generated file when the spec has such fields.
+
 **Length of strings.** `size()` counts UTF-16 code units, JSON Schema counts
 code points. Japanese text counts the same in both, but a character outside
 the Basic Multilingual Plane (most emoji) counts as 2 in the rules: in the

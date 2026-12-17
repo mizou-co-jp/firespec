@@ -7,6 +7,7 @@ import 'package:args/args.dart';
 
 import 'check.dart';
 import 'gen_dart.dart';
+import 'gen_ts.dart';
 import 'spec.dart';
 
 const _usage = '''
@@ -148,6 +149,13 @@ int _gen(List<String> args, CliIO io) {
       help:
           'Output directory (default: lib/firespec for dart, '
           'src/firespec for ts).',
+    )
+    ..addFlag(
+      'converters',
+      defaultsTo: true,
+      help:
+          'ts: also emit fromFirestore / toFirestore functions. '
+          'Use --no-converters for types only.',
     );
   final opts = _parse(parser, args, usage);
   if (opts.flag('help')) {
@@ -176,7 +184,7 @@ int _gen(List<String> args, CliIO io) {
   final source = path.split(Platform.pathSeparator).last;
   final files = switch (lang) {
     'dart' => generateDart(model, source: source),
-    _ => throw StateError('unreachable'),
+    _ => generateTs(model, source: source, converters: opts.flag('converters')),
   };
   final outDir = Directory(
     opts.option('out') ?? (lang == 'dart' ? 'lib/firespec' : 'src/firespec'),

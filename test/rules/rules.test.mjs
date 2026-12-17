@@ -92,6 +92,8 @@ describe('accepted', () => {
     await assertSucceeds(item(withValue('name', 'a')));
     await assertSucceeds(item(withValue('name', '0123456789')));
   });
+  test('maxLength counts Japanese characters, not bytes', () =>
+    assertSucceeds(item(withValue('name', 'あいうえおかきくけこ'))));
   test('an integer at the limits (0 and 100)', async () => {
     await assertSucceeds(item(withValue('count', 0)));
     await assertSucceeds(item(withValue('count', 100)));

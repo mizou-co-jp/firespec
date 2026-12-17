@@ -229,7 +229,7 @@ Each function checks:
 | string / integer / number / boolean | `is string` / `is int` / `is number` (int or float) / `is bool` |
 | timestamp / reference / geopoint / bytes | `is timestamp` / `is path` / `is latlng` / `is bytes` |
 | `enum` | `data.x in ['a', 'b']`; an array of enums: `hasOnly([...])` |
-| `minLength` / `maxLength` | `data.x.size() >= n` / `<= n` |
+| `minLength` / `maxLength` | `data.x.size() >= n` / `<= n` (see the note below on emoji) |
 | `minimum` / `maximum` / `exclusiveMinimum` / `exclusiveMaximum` | `>=` / `<=` / `>` / `<` |
 | nested object | `data.x is map && isValidUserSettings(data.x)` |
 | array / `additionalProperties` map | `is list` / `is map` only (rules cannot loop over elements) |
@@ -290,6 +290,11 @@ expressions per request. So:
   side; in the emulator, about 36 optional strings with both length limits,
   45 required ones, or 12 nested objects of 4 fields reach the real limit.
   Fields that are absent cost less, so the warning is a worst case.
+
+**Length of strings.** `size()` counts UTF-16 code units, JSON Schema counts
+code points. Japanese text counts the same in both, but a character outside
+the Basic Multilingual Plane (most emoji) counts as 2 in the rules: in the
+emulator, `maxLength: 10` accepts 10 kana and refuses 10 emoji.
 
 `gen rules` does not overwrite a file that firespec did not write (pass
 `--force`). The generated rules are tested in the Firestore emulator: see

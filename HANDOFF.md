@@ -18,8 +18,9 @@
 - **gen rules はエミュレータ（cloud-firestore-emulator v1.23.0）だけで確かめた。**本番の Firestore へ
   `firebase deploy` したことはない（ログインも実プロジェクトへの接続もしていない）。
   1000 式の数え方と「too complex」の境目はエミュレータの実測で、本番と同じかは未確認
-- `minLength` / `maxLength` は規則の `size()` で測る。試したのは ASCII だけで、日本語や絵文字で
-  JSON Schema の数え方（コードポイント）と一致するかは未確認
+- `minLength` / `maxLength` は規則の `size()` で測る。エミュレータで、かな 10 文字は `maxLength: 10` を通り、
+  絵文字 10 個は拒まれた（UTF-16 の単位で数えている。JSON Schema はコードポイント）。
+  絵文字だけ数え方がずれることを README に書いた。直す手段は規則側に無い
 
 - **pull は実データでは試せていない。**gcloud の ADC（手元に保存された認証）でトークンは取れ、
   REST の呼び出しまでは届いた（自社の `in-house-78eea` と `sogablog-popular` はどちらも
@@ -45,7 +46,7 @@
   手元の既定 `java` は 17 なので、スクリプトが `/opt/homebrew/opt/openjdk`（26）を自分で選ぶ。
   npm の物は `test/rules/node_modules`、エミュレータの jar は `test/rules/.emulators`、firebase-tools の設定は
   `test/rules/.config` に入る（どれも .gitignore 済み）。プロジェクト ID は `demo-firespec`、ログインなし
-- 1 方式あたり 47 本（受理 12・拒否 34・更新方式の差 1）× 2 方式、すべて通過。
+- 1 方式あたり 48 本（受理 13・拒否 34・更新方式の差 1）× 2 方式、すべて通過。
   拒否は型違い 13・必須欠け 3・余分な項目 2・enum 外 2・null 不可に null 2・制限 6・アクセス条件 4・更新 2
 - **検査が落ちることも確認済み**：生成器を 1 か所ずつ壊して流し、どれも落ちた
   （int→number で 1 本、enum を外して 1 本、null を常に許して 2 本、必須を任意扱いで 4 本、

@@ -1,0 +1,120 @@
+openapi: 3.1.0
+info:
+  title: Example app
+  version: "1.0.0"
+  description: Users belong to teams and write posts.
+paths: {}
+components:
+  schemas:
+    User:
+      type: object
+      description: A signed-up user. The document ID is the Firebase Auth uid.
+      x-firestore-collection: users
+      required: [displayName, role, createdAt, team, tags]
+      properties:
+        displayName:
+          type: string
+        email:
+          type: [string, "null"]
+        role:
+          type: string
+          enum: [admin, member, guest]
+        age:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+          x-firestore-type: timestamp
+        lastLogin:
+          type: [string, "null"]
+          format: date-time
+          x-firestore-type: timestamp
+        team:
+          type: string
+          x-firestore-type: reference
+          x-firestore-reference: teams
+        tags:
+          type: array
+          items:
+            type: string
+        address:
+          $ref: "#/components/schemas/Address"
+        avatar:
+          type: string
+          contentEncoding: base64
+          x-firestore-type: bytes
+        settings:
+          type: object
+          required: [notifications]
+          properties:
+            notifications:
+              type: boolean
+            theme:
+              type: string
+              enum: [light, dark, system]
+    Team:
+      type: object
+      x-firestore-collection: teams
+      required: [name, members, location]
+      properties:
+        name:
+          type: string
+        members:
+          type: array
+          items:
+            type: string
+            x-firestore-type: reference
+            x-firestore-reference: users
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+        scores:
+          type: object
+          additionalProperties:
+            type: number
+    Post:
+      type: object
+      x-firestore-collection: users/{userId}/posts
+      required: [title, body, publishedAt]
+      properties:
+        title:
+          type: string
+        body:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+          x-firestore-type: timestamp
+        likes:
+          type: integer
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [url]
+            properties:
+              url:
+                type: string
+              width:
+                type: integer
+              height:
+                type: integer
+        metadata:
+          x-firestore-type: any
+    Address:
+      type: object
+      required: [city]
+      properties:
+        city:
+          type: string
+        zip:
+          type: string
+    GeoPoint:
+      type: object
+      x-firestore-type: geopoint
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+        longitude:
+          type: number
